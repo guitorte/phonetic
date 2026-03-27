@@ -1,0 +1,766 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Motor Fonético / Editor de Prosódia — pt-BR</title>
+    <style>
+        :root {
+            --bg-color: #121212;
+            --panel-bg: #1e1e1e;
+            --text-main: #e0e0e0;
+            --text-muted: #888888;
+            --primary: #bb86fc;
+            --secondary: #03dac6;
+            --accent: #cf6679;
+            --border: #333333;
+            --font-ui: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            --font-mono: 'Fira Code', 'Courier New', Courier, monospace;
+            --font-serif: 'Georgia', serif;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+
+        body {
+            background-color: var(--bg-color);
+            color: var(--text-main);
+            font-family: var(--font-ui);
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+            overflow: hidden;
+        }
+
+        header {
+            background-color: var(--panel-bg);
+            padding: 1rem 2rem;
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 1rem;
+        }
+
+        header h1 {
+            font-size: 1.2rem;
+            font-weight: 600;
+            letter-spacing: 0.5px;
+            color: var(--primary);
+        }
+
+        #status {
+            font-size: 0.8rem;
+            color: var(--secondary);
+            white-space: nowrap;
+        }
+
+        main {
+            display: flex;
+            flex: 1;
+            overflow: hidden;
+        }
+
+        .pane {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .editor-pane {
+            border-right: 1px solid var(--border);
+            background-color: var(--bg-color);
+        }
+
+        textarea {
+            flex: 1;
+            width: 100%;
+            background-color: transparent;
+            color: var(--text-main);
+            border: none;
+            padding: 2rem;
+            font-family: var(--font-serif);
+            font-size: 1.5rem;
+            line-height: 1.8;
+            resize: none;
+            outline: none;
+        }
+
+        textarea::placeholder { color: #444; }
+
+        .scansion-pane {
+            background-color: var(--panel-bg);
+            padding: 2rem;
+            overflow-y: auto;
+        }
+
+        .scansion-line {
+            margin-bottom: 2rem;
+            display: flex;
+            flex-wrap: wrap;
+            align-items: flex-end;
+            gap: 0.5rem;
+            padding-bottom: 1rem;
+            border-bottom: 1px dashed var(--border);
+        }
+
+        .word-block {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            margin-right: 0.5rem;
+            position: relative;
+        }
+
+        .scansion-marks {
+            display: flex;
+            justify-content: center;
+            gap: 0.3rem;
+            margin-bottom: 0.4rem;
+            height: 12px;
+        }
+
+        .mark { font-size: 0.8rem; line-height: 1; }
+        .mark.primary   { color: var(--primary); font-weight: bold; }
+        .mark.secondary { color: var(--secondary); }
+        .mark.unstressed{ color: var(--text-muted); font-size: 0.7rem; }
+
+        .word-text {
+            font-family: var(--font-serif);
+            font-size: 1.2rem;
+            margin-bottom: 0.2rem;
+        }
+
+        .word-ipa {
+            font-family: var(--font-mono);
+            font-size: 0.75rem;
+            color: var(--text-muted);
+            letter-spacing: 0.5px;
+            cursor: help;
+            transition: color 0.15s;
+        }
+        .word-ipa:hover { color: var(--secondary); }
+
+        .foot-divider {
+            width: 2px;
+            height: 3.5rem;
+            background-color: var(--border);
+            margin: 0 0.5rem;
+            align-self: flex-end;
+            position: relative;
+        }
+
+        .foot-label {
+            position: absolute;
+            top: -1.2rem;
+            left: 50%;
+            transform: translateX(-50%);
+            font-size: 0.6rem;
+            color: var(--text-muted);
+            background: var(--panel-bg);
+            padding: 0 4px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            white-space: nowrap;
+        }
+
+        .line-stats {
+            width: 100%;
+            font-size: 0.75rem;
+            color: var(--accent);
+            text-align: right;
+            margin-top: 0.5rem;
+            font-family: var(--font-mono);
+        }
+
+        .unknown-word { color: var(--accent); border-bottom: 1px dotted var(--accent); }
+
+        ::-webkit-scrollbar { width: 8px; }
+        ::-webkit-scrollbar-track { background: var(--bg-color); }
+        ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #555; }
+    </style>
+</head>
+<body>
+
+<header>
+    <h1>Motor Fonético / Editor de Prosódia — pt-BR</h1>
+    <div id="status">✓ G2P por regras · passe o mouse sobre o AFI para ver traços articulatórios</div>
+</header>
+
+<main>
+    <div class="pane editor-pane">
+        <textarea id="editor" placeholder="Escreva sua poesia aqui…&#10;&#10;Amor é fogo que arde sem se ver,&#10;É ferida que dói e não se sente;&#10;Minha terra tem palmeiras, onde canta o sabiá."></textarea>
+    </div>
+    <div class="pane scansion-pane" id="output">
+        <div style="color: var(--text-muted); text-align: center; margin-top: 2rem; font-style: italic;">
+            A análise prosódica aparecerá aqui conforme você digita.
+        </div>
+    </div>
+</main>
+
+<script>
+/**
+ * ═══════════════════════════════════════════════════════════════════════════
+ *  MÓDULO 1 — MOTOR DE DISTÂNCIA FONÉTICA (phonetic-engine.js inline)
+ *
+ *  Fundamentação teórica:
+ *    · Chomsky & Halle (1968) — traços distintivos
+ *    · Clements (1985) — geometria de traços
+ *
+ *  O motor fornece:
+ *    · phoneticDistance(sym1, sym2) → custo normalizado [0,1]
+ *    · featureProfile(sym)          → traços ativos do consoante
+ *
+ *  Integração aqui: tooltip de traços articulatórios ao passar o mouse
+ *  sobre a transcrição AFI de cada palavra.
+ * ═══════════════════════════════════════════════════════════════════════════
+ */
+
+const FEATURE_WEIGHTS = {
+    voiced: 0.15,
+    labial: 0.30, coronal: 0.20, dorsal: 0.30, glottal: 0.30,
+    anterior: 0.15, distributed: 0.15,
+    sonorant: 0.40, continuant: 0.35, nasal: 0.25, lateral: 0.25,
+    trill: 0.30, tap: 0.25, approximant: 0.35, affricate: 0.30,
+};
+
+// Feature vectors for consonants used in pt-BR
+const CONSONANTS = {
+    'p': { voiced:0,labial:1,coronal:0,dorsal:0,glottal:0, sonorant:0,continuant:0,nasal:0,lateral:0,trill:0,tap:0,approximant:0,affricate:0, anterior:0,distributed:0 },
+    'b': { voiced:1,labial:1,coronal:0,dorsal:0,glottal:0, sonorant:0,continuant:0,nasal:0,lateral:0,trill:0,tap:0,approximant:0,affricate:0, anterior:0,distributed:0 },
+    'm': { voiced:1,labial:1,coronal:0,dorsal:0,glottal:0, sonorant:1,continuant:0,nasal:1,lateral:0,trill:0,tap:0,approximant:0,affricate:0, anterior:0,distributed:0 },
+    'f': { voiced:0,labial:1,coronal:0,dorsal:0,glottal:0, sonorant:0,continuant:1,nasal:0,lateral:0,trill:0,tap:0,approximant:0,affricate:0, anterior:0,distributed:1 },
+    'v': { voiced:1,labial:1,coronal:0,dorsal:0,glottal:0, sonorant:0,continuant:1,nasal:0,lateral:0,trill:0,tap:0,approximant:0,affricate:0, anterior:0,distributed:1 },
+    't': { voiced:0,labial:0,coronal:1,dorsal:0,glottal:0, sonorant:0,continuant:0,nasal:0,lateral:0,trill:0,tap:0,approximant:0,affricate:0, anterior:1,distributed:0 },
+    'd': { voiced:1,labial:0,coronal:1,dorsal:0,glottal:0, sonorant:0,continuant:0,nasal:0,lateral:0,trill:0,tap:0,approximant:0,affricate:0, anterior:1,distributed:0 },
+    'n': { voiced:1,labial:0,coronal:1,dorsal:0,glottal:0, sonorant:1,continuant:0,nasal:1,lateral:0,trill:0,tap:0,approximant:0,affricate:0, anterior:1,distributed:0 },
+    's': { voiced:0,labial:0,coronal:1,dorsal:0,glottal:0, sonorant:0,continuant:1,nasal:0,lateral:0,trill:0,tap:0,approximant:0,affricate:0, anterior:1,distributed:0 },
+    'z': { voiced:1,labial:0,coronal:1,dorsal:0,glottal:0, sonorant:0,continuant:1,nasal:0,lateral:0,trill:0,tap:0,approximant:0,affricate:0, anterior:1,distributed:0 },
+    'l': { voiced:1,labial:0,coronal:1,dorsal:0,glottal:0, sonorant:1,continuant:1,nasal:0,lateral:1,trill:0,tap:0,approximant:1,affricate:0, anterior:1,distributed:0 },
+    'ɾ': { voiced:1,labial:0,coronal:1,dorsal:0,glottal:0, sonorant:1,continuant:0,nasal:0,lateral:0,trill:0,tap:1,approximant:0,affricate:0, anterior:1,distributed:0 },
+    'r': { voiced:1,labial:0,coronal:1,dorsal:0,glottal:0, sonorant:1,continuant:0,nasal:0,lateral:0,trill:1,tap:0,approximant:0,affricate:0, anterior:1,distributed:0 },
+    'χ': { voiced:0,labial:0,coronal:0,dorsal:1,glottal:0, sonorant:0,continuant:1,nasal:0,lateral:0,trill:0,tap:0,approximant:0,affricate:0, anterior:0,distributed:0 },
+    'ʃ': { voiced:0,labial:0,coronal:1,dorsal:0,glottal:0, sonorant:0,continuant:1,nasal:0,lateral:0,trill:0,tap:0,approximant:0,affricate:0, anterior:0,distributed:1 },
+    'ʒ': { voiced:1,labial:0,coronal:1,dorsal:0,glottal:0, sonorant:0,continuant:1,nasal:0,lateral:0,trill:0,tap:0,approximant:0,affricate:0, anterior:0,distributed:1 },
+    't͡ʃ':{ voiced:0,labial:0,coronal:1,dorsal:0,glottal:0, sonorant:0,continuant:0,nasal:0,lateral:0,trill:0,tap:0,approximant:0,affricate:1, anterior:0,distributed:1 },
+    'd͡ʒ':{ voiced:1,labial:0,coronal:1,dorsal:0,glottal:0, sonorant:0,continuant:0,nasal:0,lateral:0,trill:0,tap:0,approximant:0,affricate:1, anterior:0,distributed:1 },
+    'ɲ': { voiced:1,labial:0,coronal:1,dorsal:1,glottal:0, sonorant:1,continuant:0,nasal:1,lateral:0,trill:0,tap:0,approximant:0,affricate:0, anterior:0,distributed:1 },
+    'ʎ': { voiced:1,labial:0,coronal:1,dorsal:0,glottal:0, sonorant:1,continuant:1,nasal:0,lateral:1,trill:0,tap:0,approximant:1,affricate:0, anterior:0,distributed:1 },
+    'k': { voiced:0,labial:0,coronal:0,dorsal:1,glottal:0, sonorant:0,continuant:0,nasal:0,lateral:0,trill:0,tap:0,approximant:0,affricate:0, anterior:0,distributed:0 },
+    'g': { voiced:1,labial:0,coronal:0,dorsal:1,glottal:0, sonorant:0,continuant:0,nasal:0,lateral:0,trill:0,tap:0,approximant:0,affricate:0, anterior:0,distributed:0 },
+    'ŋ': { voiced:1,labial:0,coronal:0,dorsal:1,glottal:0, sonorant:1,continuant:0,nasal:1,lateral:0,trill:0,tap:0,approximant:0,affricate:0, anterior:0,distributed:0 },
+    'j': { voiced:1,labial:0,coronal:0,dorsal:1,glottal:0, sonorant:1,continuant:1,nasal:0,lateral:0,trill:0,tap:0,approximant:1,affricate:0, anterior:0,distributed:0 },
+    'w': { voiced:1,labial:1,coronal:0,dorsal:1,glottal:0, sonorant:1,continuant:1,nasal:0,lateral:0,trill:0,tap:0,approximant:1,affricate:0, anterior:0,distributed:0 },
+};
+
+function phoneticDistance(sym1, sym2) {
+    const c1 = CONSONANTS[sym1], c2 = CONSONANTS[sym2];
+    if (!c1 || !c2) return { cost: null };
+    if (sym1 === sym2) return { cost: 0, identical: true };
+    const feats = Object.keys(FEATURE_WEIGHTS);
+    const maxCost = feats.reduce((s, f) => s + FEATURE_WEIGHTS[f], 0);
+    let raw = 0;
+    const diff = [], shared = [];
+    for (const f of feats) {
+        (c1[f] ?? false) !== (c2[f] ?? false)
+            ? (raw += FEATURE_WEIGHTS[f], diff.push(f))
+            : shared.push(f);
+    }
+    return { cost: +(raw / maxCost).toFixed(3), raw: +raw.toFixed(3), diffFeatures: diff, sharedFeatures: shared };
+}
+
+function featureProfile(sym) {
+    const c = CONSONANTS[sym];
+    if (!c) return null;
+    const active   = Object.entries(c).filter(([, v]) => v).map(([k]) => k);
+    const inactive = Object.entries(c).filter(([, v]) => !v).map(([k]) => k);
+    return { symbol: sym, active, inactive };
+}
+
+// Build tooltip text from all IPA consonants in a word
+function buildConsonantTooltip(ipaStr) {
+    const knownC = Object.keys(CONSONANTS).sort((a, b) => b.length - a.length);
+    const found = new Set();
+    let s = ipaStr.replace(/[ˈˌ.]/g, '');
+    for (const c of knownC) {
+        if (s.includes(c)) found.add(c);
+    }
+    if (found.size === 0) return '';
+    return [...found].map(c => {
+        const fp = featureProfile(c);
+        if (!fp || fp.active.length === 0) return null;
+        return `[${c}] ${fp.active.join(' · ')}`;
+    }).filter(Boolean).join('\n');
+}
+
+
+/**
+ * ═══════════════════════════════════════════════════════════════════════════
+ *  MÓDULO 2 — G2P PARA PORTUGUÊS BRASILEIRO (rule-based)
+ *
+ *  Estratégia:
+ *    1. Silabificação ortográfica — tokeniza respeitando dígrafos e ditongos
+ *       nasais; distribui consoantes via princípio do onset máximo.
+ *    2. Detecção de acento — marca de acento explícita; se ausente, aplica
+ *       regras de paroxítona/oxítona do PB.
+ *    3. Conversão sílaba→AFI — por regras contextuais (G2P), incluindo:
+ *         · vocalização de /l/ em coda (l→w): "sol"→[sɔw], "mal"→[maw]
+ *         · /r/ forte (χ) em coda e início de palavra; tap (ɾ) intervocálico
+ *         · palatalização de /t/ e /d/ antes de /i/ (traço do PB)
+ *         · redução de vogais átonas finais (o→u, e→i)
+ *         · vogais nasais por absorção de m/n em coda
+ *         · mapeamento de ditongos orais (ou→o, ei→ej, oi→oj, etc.)
+ *    4. Pós-processamento a nível de palavra:
+ *         · s intervocálico entre sílabas → z ("casa"→/kaza/, "mesa"→/meza/)
+ *
+ *  NOTA: O AFI gerado é uma *aproximação* baseada em regras. Variação
+ *  dialetal (ex.: /x/ vs /ʁ/), sândi externo e alofonia fina não são
+ *  modelados. Para análise prosódica, a precisão é satisfatória.
+ * ═══════════════════════════════════════════════════════════════════════════
+ */
+
+const VOWEL_SET  = new Set('aeiouáéíóúâêôãõàü');
+const FULL_V     = new Set('aeoáéóâêôãõà');   // vogais não-altas
+const SEMI_V     = new Set('iuíú');            // vogais altas / semivogais
+
+// IPA vowel characters produced by this engine (for post-processing checks)
+// Includes plain, accented, nasal, and glide forms
+const IPA_VOWELS_STR = 'aeiouɐɛɔẽĩõũwj';
+
+function isVowel(ch) { return VOWEL_SET.has(ch); }
+
+// ─── Silabificação ortográfica ─────────────────────────────────────────────
+function syllabifyPT(word) {
+    const w = word.toLowerCase();
+    if (!w) return [];
+
+    const DIGRAPH_SET = new Set(['lh','nh','ch','rr','ss']);
+    const NASAL_DIPH  = new Set(['ão','ãe','õe']);
+
+    const tokens = [];
+    let i = 0;
+    while (i < w.length) {
+        const pair = w.slice(i, i+2);
+        if (NASAL_DIPH.has(pair)) {
+            tokens.push({ s: pair, isV: true  }); i += 2;
+        } else if (DIGRAPH_SET.has(pair)) {
+            tokens.push({ s: pair, isV: false }); i += 2;
+        } else if (pair === 'qu') {
+            tokens.push({ s: 'qu', isV: false }); i += 2;
+        } else if (w[i] === 'g' && w[i+1] === 'u' && 'eiéêíĩ'.includes(w[i+2] || '')) {
+            tokens.push({ s: 'gu', isV: false }); i += 2;
+        } else {
+            tokens.push({ s: w[i], isV: isVowel(w[i]) }); i++;
+        }
+    }
+
+    const vPos = tokens.reduce((a, t, j) => { if (t.isV) a.push(j); return a; }, []);
+    if (vPos.length <= 1) return [word];
+
+    // Clusters de onset válidos no PB
+    const VALID_ONSETS = new Set(['bl','br','cl','cr','dr','dv','fl','fr','gl','gr','pl','pr','tr','vr','pn','ps']);
+
+    const splitAt = new Set([0]);
+
+    for (let vi = 0; vi < vPos.length - 1; vi++) {
+        const p1 = vPos[vi];
+        const p2 = vPos[vi + 1];
+
+        if (p2 === p1 + 1) {
+            // Vogais adjacentes: hiato ou ditongo?
+            const v1 = tokens[p1].s;
+            const v2 = tokens[p2].s;
+            const v1acc = /[áéíóúâêôãõà]/.test(v1);
+            const v2acc = /[áéíóúâêôãõà]/.test(v2);
+            // Hiato:
+            //   (a) v2 tem acento explícito (sabiá, saúde)
+            //   (b) ambas são vogais plenas: aa, ae, ao, ea, ee, eo, oa, oe, oo
+            //   (c) v1 é vogal alta (i/u) + v2 é vogal plena (a/e/o):
+            //       gostaria→gos.ta.ri.a, alegria→a.le.gri.a, lua→lu.a, rua→ru.a
+            //       família→fa.mí.li.a, liame→li.a.me
+            //       NÃO afeta: ditongos decrescentes oi/ai/ei/ou (v1 plena+v2 alta)
+            //       NÃO afeta: qu/gu+vogal (já tokenizados como dígrafo)
+            const v1isHigh = SEMI_V.has(v1);
+            const v2isFull = FULL_V.has(v2);
+            if (v2acc || (FULL_V.has(v1) && FULL_V.has(v2)) || (v1isHigh && v2isFull)) {
+                splitAt.add(p2); // hiato
+            }
+            continue;
+        }
+
+        const cons = [];
+        for (let ci = p1+1; ci < p2; ci++) cons.push(ci);
+
+        if (cons.length === 1) {
+            splitAt.add(cons[0]);
+        } else if (cons.length === 2) {
+            const c1 = tokens[cons[0]].s;
+            const c2 = tokens[cons[1]].s;
+            if (VALID_ONSETS.has(c1+c2) || c2 === 'r' || c2 === 'l') {
+                splitAt.add(cons[0]);
+            } else {
+                splitAt.add(cons[1]);
+            }
+        } else {
+            splitAt.add(cons[1]);
+        }
+    }
+
+    const syllables = [];
+    let cur = '';
+    for (let ti = 0; ti < tokens.length; ti++) {
+        if (ti > 0 && splitAt.has(ti)) { syllables.push(cur); cur = ''; }
+        cur += tokens[ti].s;
+    }
+    if (cur) syllables.push(cur);
+    return syllables.length > 0 ? syllables : [word];
+}
+
+// ─── Detecção de sílaba tônica ─────────────────────────────────────────────
+function findStressedSyllable(syllables) {
+    // 1) Marca de acento explícita
+    for (let i = 0; i < syllables.length; i++) {
+        if (/[áéíóúâêôãõà]/.test(syllables[i])) return i;
+    }
+    if (syllables.length <= 1) return 0;
+
+    const w = syllables.join('');
+    // 2) Oxítona: termina em r, l, z, i, u (±s), ão, ões, ãe, im, um, ns
+    const isOxytone = /([iu]s?|[rlz]|ão|ões?|ãe|im|um|ns)$/.test(w);
+    return isOxytone ? syllables.length - 1 : Math.max(0, syllables.length - 2);
+}
+
+// ─── Retorna true se char é vogal IPA (incluindo glides e formas com til) ──
+function isIPAVowel(ch) {
+    return IPA_VOWELS_STR.includes(ch);
+}
+
+// ─── Conversão sílaba ortográfica → AFI ────────────────────────────────────
+//
+//  Parâmetros:
+//    syll          — string ortográfica da sílaba
+//    isStressed    — é a sílaba tônica?
+//    isWordInitial — é a primeira sílaba da palavra?
+//    isWordFinal   — é a última sílaba da palavra?
+//
+function syllableToIPA(syll, isStressed, isWordInitial, isWordFinal) {
+    let s = syll.toLowerCase();
+
+    // ── Passo 1: Dígrafos → AFI + j ortográfico ──────────────────────────
+    //  j→ʒ é tratado aqui (antes dos ditongos) para que o glide /j/ IPA
+    //  produzido no passo 3 (oi→oj, ei→ej …) não seja reconvertido.
+    s = s.replace(/lh/g,'ʎ').replace(/nh/g,'ɲ').replace(/ch/g,'ʃ')
+         .replace(/rr/g,'χ').replace(/ss/g,'s')
+         .replace(/qu([eéêiíĩ])/g,'k$1').replace(/qu/g,'kw')
+         .replace(/gu([eéêiíĩ])/g,'g$1').replace(/gu/g,'gw')
+         .replace(/j/g,'ʒ');   // j ortográfico → ʒ (antes dos ditongos)
+
+    // ── Passo 2: Ditongos nasais ──────────────────────────────────────────
+    s = s.replace(/ão/g,'ɐ̃w̃').replace(/ãe/g,'ɐ̃j̃').replace(/õe/g,'õj̃');
+
+    // ── Passo 3: Ditongos orais → semivogais ──────────────────────────────
+    //  Inclui formas acentuadas (ói, éi, éu) para palavras como "dói", "réis".
+    //  "ou" sofre monotongação no PB.
+    s = s.replace(/ou/g,'o')
+         .replace(/au/g,'aw').replace(/eu/g,'ew').replace(/éu/g,'ew')
+         .replace(/ei/g,'ej').replace(/éi/g,'ej')
+         .replace(/ai/g,'aj')
+         .replace(/oi/g,'oj').replace(/ói/g,'oj')
+         .replace(/ui/g,'uj').replace(/úi/g,'uj')
+         .replace(/iu/g,'iw');
+
+    // ── Passo 4: Vogal + m/n em coda → vogal nasal (absorção) ─────────────
+    // Terminações em -m
+    s = s.replace(/am$/,'ɐ̃').replace(/em$/,'ẽ').replace(/im$/,'ĩ')
+         .replace(/om$/,'õ').replace(/um$/,'ũ');
+    // Terminações em -n: absorção quando n é coda (não seguido de vogal).
+    // CORREÇÃO: removido |$ do lookahead negativo para capturar coda-n
+    // ao fim da sílaba (ex.: "can" em "canto" → kɐ̃, não kan).
+    s = s.replace(/an(?![aeiouáéíóúâêôãõàü])/g,'ɐ̃')
+         .replace(/en(?![aeiouáéíóúâêôãõàü])/g,'ẽ')
+         .replace(/in(?![aeiouáéíóúâêôãõàü])/g,'ĩ')
+         .replace(/on(?![aeiouáéíóúâêôãõàü])/g,'õ')
+         .replace(/un(?![aeiouáéíóúâêôãõàü])/g,'ũ');
+
+    // ── Passo 5: Vogais com diacrítico → AFI ─────────────────────────────
+    s = s.replace(/á/g,'a').replace(/à/g,'a').replace(/â/g,'ɐ')
+         .replace(/é/g,'ɛ').replace(/ê/g,'e')
+         .replace(/í/g,'i')
+         .replace(/ó/g,'ɔ').replace(/ô/g,'o')
+         .replace(/ú/g,'u').replace(/ü/g,'u')
+         .replace(/ã/g,'ɐ̃').replace(/õ/g,'õ');
+
+    // ── Passo 6: Consoantes contextuais ──────────────────────────────────
+    //  j ortográfico já foi tratado no passo 1. Aqui: c/ç/g/x/z/h.
+    s = s.replace(/c([eiɛĩ])/g,'s$1').replace(/c/g,'k').replace(/ç/g,'s');
+    s = s.replace(/g([eiɛĩ])/g,'ʒ$1');
+    // /x/ → ʃ (simplificação; cobre caixa, xícara, etc.)
+    s = s.replace(/x/g,'ʃ');
+    // /z/ em coda → s (ensurdecimento): "vez"→ves, "faz"→fas
+    // FIX: era replace(/z$/,'s').replace(/z/g,'z') — segundo replace era no-op
+    s = s.replace(/z$/,'s');
+    s = s.replace(/h/g,'');
+
+    // ── Passo 7: /r/ posicional ───────────────────────────────────────────
+    //  /r/ forte (χ): início de palavra, após n/l/s/b, ou em coda.
+    //  Tap (ɾ): onset intervocálico.
+    //
+    //  CORREÇÃO: adicionada regra de coda-r → χ. O tap ɾ só deve aparecer
+    //  quando /r/ é onset entre vogais (ex.: "caro", "pera").
+    //  "χ" já produzido pelo dígrafo "rr" no passo 1.
+    if (isWordInitial) s = s.replace(/^r/,'χ');
+    s = s.replace(/([nlsb])r/g,'$1χ');   // honra, Israel…
+    // Coda-r: /r/ antes de consoante ou no final de sílaba → χ
+    // Usa lookahead negativo sobre vogais IPA já produzidas
+    s = s.replace(/r(?=[^aeiouɐɛɔẽĩõũwj]|$)/g,'χ');
+    s = s.replace(/r/g,'ɾ');             // tap intervocálico residual
+
+    // ── Passo 8: Vocalização de /l/ em coda (traço diagnóstico do PB) ─────
+    //  /l/ antes de consoante ou no final de sílaba → w
+    //  ex.: "sol"→sow, "mal"→maw, "papel"→papew, "talvez"→taw.ˈves
+    s = s.replace(/l(?=[^aeiouɐɛɔẽĩõũwj]|$)/g,'w');
+
+    // ── Passo 9: Redução vocálica átona final (traço marcante do PB) ──────
+    if (!isStressed && isWordFinal) {
+        s = s.replace(/o$/,'u');
+        s = s.replace(/e$/,'i');
+    }
+
+    // ── Passo 10: Palatalização de /t/ e /d/ antes de /i/ ────────────────
+    //  Aplicada APÓS a redução para capturar "tarde"→taχ·d͡ʒi, "tio"→t͡ʃiu
+    s = s.replace(/ti/g,'t͡ʃi').replace(/di/g,'d͡ʒi');
+
+    return s;
+}
+
+// ─── Análise completa de palavra ──────────────────────────────────────────
+function ptbrAnalyseWord(word) {
+    // Strip hyphens and apostrophes before phonetic analysis so they don't
+    // bleed into IPA output (e.g. bem-te-vi, d'água). Hyphenated compounds
+    // are treated as a continuous phonetic string; the display word is unchanged.
+    const clean = word.toLowerCase()
+        .replace(/['-]/g, '')            // remove hyphens & apostrophes
+        .replace(/[^a-záéíóúâêôãõàüç]/g, ''); // strip any remaining non-PT chars
+    if (!clean) return [];
+
+    const syllables = syllabifyPT(clean);
+    const stressIdx = findStressedSyllable(syllables);
+
+    const results = syllables.map((syll, i) => {
+        const isStressed   = i === stressIdx;
+        const isFirst      = i === 0;
+        const isLast       = i === syllables.length - 1;
+        const ipa = syllableToIPA(syll, isStressed, isFirst, isLast);
+        return {
+            stress:   isStressed ? 'Primary' : 'Unstressed',
+            ipa:      isStressed ? 'ˈ' + ipa : ipa,
+            orthSyll: syll,   // kept for post-processing (s→z voicing)
+        };
+    });
+
+    // ── Pós-processamento: s intervocálico entre sílabas → z ──────────────
+    //  FIX: usa a forma ORTOGRÁFICA (orthSyll) para distinguir s genuíno
+    //  de s produzido por ç ou c+e/i, que NUNCA sofrem vozeamento.
+    //  "ção"→sɐ̃w̃ fica sɐ̃w̃; "você"→se fica se; "casa"→sa→za. ✓
+    for (let i = 1; i < results.length; i++) {
+        const prevIpa      = results[i - 1].ipa.replace(/^ˈ/, '').normalize('NFC')
+                                               .replace(/[\u0300-\u036f]/g, '');
+        const prevLast     = prevIpa.slice(-1);
+        const prevEndsVowel = IPA_VOWELS_STR.includes(prevLast);
+
+        // Voz apenas se onset ORTOGRÁFICO é 's' (não ç nem c+e/i/é/ê/í)
+        const orthStartsWithS = /^s[aeiouáéíóúâêôãõàü]/i.test(results[i].orthSyll);
+
+        if (prevEndsVowel && orthStartsWithS) {
+            results[i] = {
+                ...results[i],
+                ipa: results[i].ipa.replace(/^(ˈ?)s/, '$1z'),
+            };
+        }
+    }
+
+    return results;
+}
+
+
+/**
+ * ═══════════════════════════════════════════════════════════════════════════
+ *  MÓDULO 3 — CLASSIFICAÇÃO DE PÉS MÉTRICOS
+ *  Padrões clássicos + anfíbraco (comum em redondilhas portuguesas)
+ * ═══════════════════════════════════════════════════════════════════════════
+ */
+function classifyFeet(seq) {
+    const results = [];
+    let i = 0;
+    const templates = [
+        { name: 'Anfíbraco', abbr: 'Anfí', pat: [0,1,0] },
+        { name: 'Anapesto',  abbr: 'Anap', pat: [0,0,1] },
+        { name: 'Dáctilo',   abbr: 'Dact', pat: [1,0,0] },
+        { name: 'Iâmbico',   abbr: 'Iamb', pat: [0,1]   },
+        { name: 'Trocaico',  abbr: 'Troc', pat: [1,0]   },
+        { name: 'Espondeu',  abbr: 'Espo', pat: [1,1]   },
+        { name: 'Pírrico',   abbr: 'Pírr', pat: [0,0]   },
+    ];
+
+    while (i < seq.length) {
+        const rem = seq.slice(i);
+        let matched = false;
+        for (const t of templates) {
+            if (rem.length >= t.pat.length && t.pat.every((v, k) => v === rem[k])) {
+                results.push({ name: t.name, abbr: t.abbr, bits: t.pat });
+                i += t.pat.length;
+                matched = true;
+                break;
+            }
+        }
+        if (!matched) {
+            results.push({ name: seq[i] ? 'Tônico' : 'Átono', abbr: seq[i] ? 'Tôn' : 'Áto', bits: [seq[i]] });
+            i++;
+        }
+    }
+    return results;
+}
+
+
+/**
+ * ═══════════════════════════════════════════════════════════════════════════
+ *  MÓDULO 4 — LÓGICA DA APLICAÇÃO / DOM
+ * ═══════════════════════════════════════════════════════════════════════════
+ */
+
+const editor   = document.getElementById('editor');
+const output   = document.getElementById('output');
+
+// Regex de token PT-BR: inclui diacríticos e cedilha
+const PT_WORD_RE = /[a-záéíóúâêôãõàüçA-ZÁÉÍÓÚÂÊÔÃÕÀÜÇ'-]+|[^a-záéíóúâêôãõàüçA-ZÁÉÍÓÚÂÊÔÃÕÀÜÇ'-]+/g;
+const IS_WORD_RE = /[a-záéíóúâêôãõàüç]/i;
+
+function processLine(lineText) {
+    const container = document.createElement('div');
+    container.className = 'scansion-line';
+    if (!lineText.trim()) return container;
+
+    const wordTokens   = lineText.match(PT_WORD_RE) || [];
+    const allAnalyses  = [];
+    const wordDataList = [];
+
+    // 1. Fonetizar e silabificar
+    for (const token of wordTokens) {
+        if (!IS_WORD_RE.test(token)) continue;
+        const clean    = token.toLowerCase().replace(/[^a-záéíóúâêôãõàüç'-]/g,'');
+        const analyses = ptbrAnalyseWord(clean);
+
+        if (analyses.length === 0) {
+            const fallback = [{ stress:'Primary', ipa:`[${clean}]`, isUnknown:true }];
+            wordDataList.push({ token, clean, analyses: fallback, isUnknown: true });
+            allAnalyses.push(...fallback);
+        } else {
+            wordDataList.push({ token, clean, analyses, isUnknown: false });
+            allAnalyses.push(...analyses);
+        }
+    }
+
+    if (allAnalyses.length === 0) return container;
+
+    // 2. Classificar pés métricos
+    const stressSeq = allAnalyses.map(a => a.stress === 'Primary' || a.stress === 'Secondary' ? 1 : 0);
+    const feet = classifyFeet(stressSeq);
+
+    let currentFootIdx         = 0;
+    let syllablesInCurrentFoot = 0;
+    const footCounts = {};
+
+    // 3. Renderizar
+    wordDataList.forEach(wd => {
+        const wordDiv = document.createElement('div');
+        wordDiv.className = 'word-block';
+
+        const marksDiv = document.createElement('div');
+        marksDiv.className = 'scansion-marks';
+
+        const textDiv = document.createElement('div');
+        textDiv.className = `word-text ${wd.isUnknown ? 'unknown-word' : ''}`;
+        textDiv.innerText = wd.token;
+
+        const ipaDiv = document.createElement('div');
+        ipaDiv.className = 'word-ipa';
+
+        const ipaParts = [];
+
+        wd.analyses.forEach(anal => {
+            // Marca prosódica
+            const markSpan = document.createElement('span');
+            markSpan.className = `mark ${anal.stress.toLowerCase()}`;
+            markSpan.innerText = anal.stress === 'Primary' ? '●' : anal.stress === 'Secondary' ? '◑' : '○';
+            marksDiv.appendChild(markSpan);
+
+            ipaParts.push(anal.ipa);
+
+            // Fronteira de pé
+            syllablesInCurrentFoot++;
+            const currentFoot = feet[currentFootIdx];
+            if (currentFoot && syllablesInCurrentFoot === currentFoot.bits.length) {
+                const divider = document.createElement('div');
+                divider.className = 'foot-divider';
+                const label = document.createElement('div');
+                label.className = 'foot-label';
+                label.innerText = currentFoot.abbr;
+                divider.appendChild(label);
+                wordDiv.dataset.appendDivider = 'true';
+                wordDiv.dividerElem = divider;
+
+                footCounts[currentFoot.name] = (footCounts[currentFoot.name] || 0) + 1;
+                currentFootIdx++;
+                syllablesInCurrentFoot = 0;
+            }
+        });
+
+        // AFI do vocábulo: junta sílabas com ponto; o ˈ já está embutido
+        const fullIPA = '/' + ipaParts.join('.') + '/';
+        ipaDiv.innerText = fullIPA;
+
+        // Tooltip do motor fonético (traços articulatórios dos consoantes)
+        const tip = buildConsonantTooltip(ipaParts.join(''));
+        if (tip) ipaDiv.title = tip;
+
+        wordDiv.appendChild(marksDiv);
+        wordDiv.appendChild(textDiv);
+        if (!wd.isUnknown) wordDiv.appendChild(ipaDiv);
+
+        container.appendChild(wordDiv);
+        if (wordDiv.dataset.appendDivider === 'true') {
+            container.appendChild(wordDiv.dividerElem);
+        }
+    });
+
+    // Estatísticas da linha
+    const statsDiv = document.createElement('div');
+    statsDiv.className = 'line-stats';
+    const statsText = Object.entries(footCounts).map(([n,c]) => `${n}×${c}`).join('  |  ');
+    statsDiv.innerText = statsText;
+    if (statsText) container.appendChild(statsDiv);
+
+    return container;
+}
+
+function processText() {
+    const text = editor.value;
+    output.innerHTML = '';
+    if (!text.trim()) {
+        output.innerHTML = '<div style="color:var(--text-muted);text-align:center;margin-top:2rem;font-style:italic;">Comece a digitar…</div>';
+        return;
+    }
+    text.split('\n').forEach(line => output.appendChild(processLine(line)));
+}
+
+let timeout = null;
+editor.addEventListener('input', () => {
+    clearTimeout(timeout);
+    timeout = setTimeout(processText, 300);
+});
+
+// Inicializar com o placeholder de boas-vindas
+processText();
+</script>
+</body>
+</html>
